@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Resources;
 using System.Windows.Forms;
 
 namespace Screensaver;
@@ -14,9 +15,10 @@ public partial class ScreensaverForm : Form
     private int[] snowflakeSizes; // Размер снежинок
     private Random random; // Рандом
     private Image snowflakeImage; // Изображение снежинки
-    private Image? backgroundImage; // Фоновое изображение
+    private Image backgroundImage; // Фоновое изображение
     private Bitmap? backBuffer; // Буфер для отрисовки
     private Graphics? bufferGraphics; // Graphics объект буфера
+    private Graphics? screenGraphics; // Graphics объект экрана
 
     private const int SnowflakeCount = 150; // Количество снежинок на экране
     private const float BaseSpeed = 0.5f; // Базовая скорость падения снежинки
@@ -35,9 +37,14 @@ public partial class ScreensaverForm : Form
         fallingSpeeds = new float[SnowflakeCount];
         snowflakeSizes = new int[SnowflakeCount];
 
+        screenGraphics = this.CreateGraphics();
         CreateBackBuffer();
         LoadImages();
         InitializeSnowflakes();
+        
+        animationTimer.Interval = 16;
+        animationTimer.Tick += AnimationTimer_Tick;
+        animationTimer.Start();
     }
 
     /// <summary>
@@ -59,13 +66,12 @@ public partial class ScreensaverForm : Form
     {
         try
         {
-            snowflakeImage = Properties.Resources.snowflake ??
-                             throw new InvalidOperationException("Ресурс не найден");
-            backgroundImage = Properties.Resources.background;
+            snowflakeImage = Screensaver.Properties.Resources.snowflake;
+            backgroundImage = Screensaver.Properties.Resources.background;
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            Environment.Exit(1);
+            Application.Exit();
         }
     }
 
@@ -74,11 +80,11 @@ public partial class ScreensaverForm : Form
     /// </summary>
     private void InitializeSnowflakes()
     {
-        const int minInitialYOffset = 20; // Минимальное начальное смещение по Y
-        const int maxInitialYOffset = 200; // Максимальное начальное смещение по Y
-        const int minSnowflakeSize = 5; // Минимальный размер снежинки
-        const int maxSnowflakeSize = 26; // Максимальный размер снежинки
-        const float largeSnowflake = 15f; // Снежинки крупнее получают множитель к скорости
+        var minInitialYOffset = 20; // Минимальное начальное смещение по Y
+        var maxInitialYOffset = 200; // Максимальное начальное смещение по Y
+        var minSnowflakeSize = 5; // Минимальный размер снежинки
+        var maxSnowflakeSize = 26; // Максимальный размер снежинки
+        var largeSnowflake = 15f; // Снежинки крупнее получают множитель к скорости
 
         var horizontalInterval = Width / (float)SnowflakeCount;
 
@@ -100,16 +106,14 @@ public partial class ScreensaverForm : Form
                 fallingSpeeds[snowflakeIndex] = BaseSpeed;
             }
         }
-
-        animationTimer.Start();
     }
 
     /// <summary>
-    /// Обновляет позиции снежинок для создания эффекта
+    /// Обновляет позиции снежинок
     /// </summary>
     private void UpdateSnowflakes()
     {
-        const float maxHorizontalOffsetPerFrame = 0.5f; // Максимальное горизотальное смещение за кадр
+        var maxHorizontalOffsetPerFrame = 0.5f; // Максимальное горизотальное смещение за кадр
         
         for (var snowflakeIndex = 0; snowflakeIndex < SnowflakeCount; snowflakeIndex++)
         {
@@ -134,9 +138,14 @@ public partial class ScreensaverForm : Form
                 snowflakePositions[snowflakeIndex].X = -snowflakeSizes[snowflakeIndex];
             }
         }
+    }
 
-        // Отрисовка
-        if (bufferGraphics != null && backBuffer != null)
+    /// <summary>
+    /// Отрисовывает кадр
+    /// </summary>
+    private void RenderFrame()
+    {
+        if (bufferGraphics != null && backBuffer != null && screenGraphics != null)
         {
             bufferGraphics.Clear(Color.Black);
             
@@ -158,11 +167,8 @@ public partial class ScreensaverForm : Form
                     }
                 }
             }
-
-            using (var screenGraphics = CreateGraphics())
-            {
-                screenGraphics.DrawImageUnscaled(backBuffer, 0, 0);
-            }
+            
+            screenGraphics.DrawImageUnscaled(backBuffer, 0, 0);
         }
     }
 
@@ -189,6 +195,7 @@ public partial class ScreensaverForm : Form
         backgroundImage?.Dispose();
         bufferGraphics?.Dispose();
         backBuffer?.Dispose();
+        screenGraphics?.Dispose();
     }
 
     /// <summary>
@@ -196,7 +203,8 @@ public partial class ScreensaverForm : Form
     /// </summary>
     private void AnimationTimer_Tick(object sender, EventArgs e)
     {
-        UpdateSnowflakes();
+        UpdateSnowflakes();  // Только обновляем позиции
+        RenderFrame();       // Только отрисовываем
     }
 
     /// <summary>
@@ -213,6 +221,17 @@ public partial class ScreensaverForm : Form
     private void ScreensaverForm_MouseClick(object sender, MouseEventArgs e)
     {
         Close();
+    }
+
+    /// <summary>
+    /// Обработчик изменения размера формы
+    /// </summary>
+    private void ScreensaverForm_Resize(object sender, EventArgs e)
+    {
+        if (Width > 0 && Height > 0)
+        {
+            CreateBackBuffer();
+        }
     }
 
     /// <summary>
